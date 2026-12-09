@@ -1,0 +1,36 @@
+name: Update published snapshot
+
+on:
+  schedule:
+    - cron: '3,13,23,33,43,53 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sales-snapshot-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download published snapshot from Drive
+        run: |
+          curl -fsSL -o snap.json.new "https://drive.google.com/uc?export=download&id=1bxJcvC12pbRPG5cZLMF8apNSQcw14XW1"
+          python3 -c "import json; d=json.load(open('snap.json.new')); assert set(d)=={'s','n','i','c'}, 'unexpected snapshot keys'; assert d['n']==310000"
+      - name: Publish if changed
+        run: |
+          if cmp -s snap.json.new snap.json; then
+            echo "no change"
+            rm snap.json.new
+            exit 0
+          fi
+          mv snap.json.new snap.json
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add snap.json
+          git commit -m "Update published snapshot"
+          git push
