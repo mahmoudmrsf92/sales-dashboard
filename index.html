@@ -377,8 +377,20 @@ $("#dlg").onclick = e => {
 /* Standalone GitHub Pages version: no Claude/MCP/Drive live read.
    The updater (GitHub Actions) mirrors the already-encrypted Drive live
    file sales_dashboard_live.json into snap.json in this repo; this page
-   polls snap.json and decrypts it with the password already entered. */
+   polls snap.json and decrypts it with the password already entered.
+   The updater also writes updater-status.json on every run with the time
+   it last checked, even when the live file did not change, so the page can
+   show both the file date and the actual last-update date. */
 let busy = false;
+let lastCheck = null;
+async function refreshStatus(){
+  try {
+    const r = await fetch("updater-status.json?t=" + Date.now(), {cache:"no-store"});
+    if (!r.ok) return;
+    const s = await r.json();
+    if (s && typeof s.checkedAtCairo === "string" && s.checkedAtCairo) lastCheck = s.checkedAtCairo;
+  } catch (_) { /* keep the old behaviour: file date only */ }
+}
 async function refreshSnap(){
   if (busy || !password) return; busy = true; const btn = $("#refresh"); if (btn) btn.disabled = true; status("بيحدّث…");
   try {
@@ -393,13 +405,14 @@ async function refreshSnap(){
     } else { liveErr = ""; }
   } catch (e) {
     liveErr = "ماعرفتش أقرا النسخة المنشورة. دوس على زرار حدّث دلوقتي.";
-  } finally { busy = false; if (btn) btn.disabled = false; status(); }
+  } finally { busy = false; if (btn) btn.disabled = false; await refreshStatus(); status(); }
 }
 function status(msg){
   const pill = $("#livepill");
   pill.textContent = "نسخة منشورة"; pill.className = "pill";
   const btn = $("#refresh"); if (btn) { btn.textContent = "حدّث دلوقتي"; btn.className = ""; }
-  $("#livetxt").textContent = msg || ((live ? "آخر تحديث " + live.updated : "") + (liveErr ? " · " + liveErr : ""));
+  const dates = (live ? "آخر تحديث للملف: " + live.updated : "") + (lastCheck ? (live ? " · " : "") + "آخر تحديث فعلي: " + lastCheck : "");
+  $("#livetxt").textContent = msg || (dates + (liveErr ? (dates ? " · " : "") + liveErr : ""));
 }
 $("#refresh").onclick = () => refreshSnap();
 
